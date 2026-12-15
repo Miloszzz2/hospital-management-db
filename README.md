@@ -1,15 +1,40 @@
-# Baza danych Szpital
+# Hospital Management Database
 
-Projekt zaliczeniowy: oddziały, łóżka i hospitalizacje na Microsoft SQL Server (T-SQL).
-Opcjonalne GUI: Python + tkinter + pyodbc (CRUD na tabeli `Lek`).
+A relational database for a hospital (wards, beds, stays) built on Microsoft SQL Server with T-SQL, plus a small Python GUI for managing the `Lek` (medication) table.
 
-## Wymagania
+![ERD](docs/Diagram.drawio.png)
 
-- SQL Server (lokalnie lub Docker)
-- Klient T-SQL: rozszerzenie MSSQL w VS Code/Cursor albo Azure Data Studio
-- (opcjonalnie) Python 3 — folder `gui/` (pymssql)
+Table and column names in the schema are Polish identifiers (for example `Pacjent` = patient, `Lozko` = bed, `Hospitalizacja` = hospital stay). They're kept as they are in the code.
 
-## SQL Server w Dockerze
+## What it shows
+
+- **16 tables** with class-table inheritance: `Osoba` (person) is the parent of `Pacjent`, `Lekarz` (doctor) and `Pielegniarka` (nurse).
+- **Constraints** in the schema: primary and foreign keys, `UNIQUE`, `CHECK` (dates, PESEL format, blood group, stock levels) and `DEFAULT`s.
+- **Filtered unique indexes** that enforce business rules: one open bed assignment per bed, one open bed per stay, one active stay per patient.
+- **4 functions and 7 views** for reports, such as current patients, ward occupancy and free beds.
+- **6 stored procedures** (admit, transfer, add diagnosis, administer medication, discharge, ward report). The five that change data validate inputs inside a transaction and use `TRY...CATCH` + `THROW`. The ward report checks the ward id and uses `TRY...CATCH` + `THROW`, without opening a transaction.
+- **6 triggers**, written set-based on `inserted`/`deleted`, for transfers, closing the previous main diagnosis, discharge rules, overlapping shifts, medication stock and blocking deletes.
+- **Temporal table**: `Lek` uses `SYSTEM_VERSIONING` with a `LekHistoria` history table.
+- **Backups**: FULL + DIFFERENTIAL + LOG backups, `RESTORE VERIFYONLY`, and a restore to a test database.
+- **SQL test scripts** for views, procedures and triggers.
+- **GUI**: Python + tkinter + pymssql, CRUD on the `Lek` table.
+
+## Repo structure
+
+```
+sql/        schema, indexes, sample data, views, procedures, triggers, temporal table, backups, queries
+tests/      SQL test scripts
+gui/        optional Python GUI (tkinter + pymssql)
+docs/       ERD (ER.drawio, Diagram.drawio.png), schema description, project write-up (Polish)
+```
+
+## Requirements
+
+- SQL Server (local or Docker)
+- A T-SQL client: the MSSQL extension in VS Code/Cursor, or Azure Data Studio
+- (optional, for the GUI) Python 3.12+ with Tk 8.6+
+
+## SQL Server in Docker
 
 ```bash
 docker run -e "ACCEPT_EULA=Y" -e "MSSQL_SA_PASSWORD=Your_strong_Password123" \
@@ -17,37 +42,62 @@ docker run -e "ACCEPT_EULA=Y" -e "MSSQL_SA_PASSWORD=Your_strong_Password123" \
   -d mcr.microsoft.com/mssql/server:2022-latest
 ```
 
-Połączenie: `localhost,1433`, login `sa`, hasło jak powyżej.
+Connect to `localhost,1433` as `sa` with the password above.
 
-## Uruchamianie skryptów (kolejność)
+## Running the scripts
 
-Uruchamiaj pliki **po kolei**:
+Run the files **in this order**:
 
-1. `sql/01_tabele.sql` — baza i tabele
-2. `sql/02_indeksy.sql` — indeksy
-3. `sql/03_dane.sql` — dane testowe
-4. `sql/04_widoki_funkcje.sql` — funkcje i widoki
-5. `sql/05_procedury.sql` — procedury
-6. `sql/06_triggery.sql` — wyzwalacze
-7. `sql/07_temporalne.sql` — system versioning na `Lek`
-8. `sql/08_backup.sql` — backup i restore (ścieżki dostosuj do środowiska)
-9. `sql/09_zapytania.sql` — typowe zapytania
+1. `sql/01_tabele.sql`: database and tables
+2. `sql/02_indeksy.sql`: indexes
+3. `sql/03_dane.sql`: sample data
+4. `sql/04_widoki_funkcje.sql`: functions and views
+5. `sql/05_procedury.sql`: stored procedures
+6. `sql/06_triggery.sql`: triggers
+7. `sql/07_temporalne.sql`: system versioning on `Lek`
+8. `sql/08_backup.sql`: backup and restore (adjust paths to your setup)
+9. `sql/09_zapytania.sql`: typical queries
 
-## Testy
+## Tests
 
-Po odpowiednich etapach:
+Run after the matching stages:
 
 - `tests/test_widoki.sql`
 - `tests/test_procedury.sql`
 - `tests/test_triggery.sql`
 
-## Dokumentacja
+## Example queries
 
-- Model: `docs/SCHEMAT.md`
-- Diagram ER: `docs/ER.drawio`
-- Plan: `PLAN.md`
-- Opis projektu (PDF): `docs/opis/opis_projektu.pdf` (źródło MD: `docs/opis/opis_projektu.md`)
+From `sql/09_zapytania.sql`:
+
+```sql
+-- Current patients in the hospital
+SELECT * FROM dbo.vw_ObecniPacjenci
+ORDER BY DataPrzyjecia;
+
+-- Free beds in the cardiology ward (OddzialID = 1)
+SELECT * FROM dbo.fn_WolneLozka(1);
+```
 
 ## GUI
 
-Zobacz `gui/README.md`.
+See `gui/README.md`. Short version:
+
+```bash
+cd gui
+rm -rf .venv
+uv venv --python 3.13
+source .venv/bin/activate
+uv pip install -r requirements.txt
+cp .env.example .env   # fill in DB_PASSWORD
+python app.py
+```
+
+## Documentation
+
+The rest of the docs are in Polish:
+
+- Schema: `docs/SCHEMAT.md`
+- ER diagram source: `docs/ER.drawio`
+- Project write-up (PDF): `docs/opis/opis_projektu.pdf` (Markdown source: `docs/opis/opis_projektu.md`)
+- Backup strategy: `docs/opis/backup.md`
