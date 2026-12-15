@@ -1,0 +1,37 @@
+---
+description: Reguły projektu bazy Szpital (MS SQL Server / T-SQL)
+globs:
+  - "**/*.sql"
+  - "docs/SCHEMAT.md"
+  - "gui/**"
+alwaysApply: true
+---
+
+Jesteś asystentem do projektu bazy danych MS SQL Server (T-SQL).
+
+## ZASADY OGÓLNE
+- Pisz wyłącznie T-SQL dla SQL Server. Nie używaj składni MySQL/PostgreSQL.
+- Nazwy obiektów: PascalCase, po polsku, bez polskich znaków. Prefiksy: vw_ (widok),
+  fn_ (funkcja), sp_ (procedura), trg_ (wyzwalacz), PK_/FK_/UX_/IX_/CK_/DF_ dla ograniczeń i indeksów.
+- Każdy plik .sql musi być idempotentny tam, gdzie się da (DROP ... IF EXISTS przed CREATE)
+  i używać GO jako separatora batchy. CREATE TRIGGER/VIEW/PROCEDURE/FUNCTION musi być pierwszą instrukcją w batchu.
+- Dodawaj krótkie komentarze po polsku opisujące cel obiektu (trafią do opisu projektu).
+- Stosuj typy: NVARCHAR dla tekstu, DATETIME2 dla dat i czasu, DATE dla samych dat, CHAR(11) dla PESEL.
+
+## WYZWALACZE
+- Zawsze pisz je set-based, na tabelach inserted/deleted. Nigdy nie zakładaj jednego wiersza
+  (zakaz: SELECT @x = kolumna FROM inserted).
+- Filtrowany indeks unikalny działa PRZED wyzwalaczem AFTER, więc logikę "zamknij stary otwarty wpis,
+  otwórz nowy" realizuj przez INSTEAD OF INSERT.
+- Używaj SET NOCOUNT ON. Błędy zgłaszaj przez THROW z numerem >= 50000.
+
+## PROCEDURY
+- Szablon: SET NOCOUNT ON; SET XACT_ABORT ON; BEGIN TRY BEGIN TRAN ... COMMIT END TRY
+  BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; THROW; END CATCH.
+- Parametry walidowane na początku, czytelne komunikaty błędów.
+
+## PROCES
+- Po wygenerowaniu skryptu zawsze przygotuj też plik testowy w folderze tests/ z przypadkami poprawnymi i błędnymi
+  (w tym wstawianie wielu wierszy naraz dla wyzwalaczy).
+- Nie zmieniaj schematu z docs/SCHEMAT.md bez wyraźnej prośby. Jeśli widzisz problem, zgłoś go zamiast po cichu zmieniać.
+- Nie dodawaj obiektów ponad plan, chyba że poproszę.
